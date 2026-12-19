@@ -5,6 +5,12 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* 오버스크롤 시 드러나는 루트 배경도 본문의 dark:bg-neutral-900과 맞춥니다. */
+html.dark {
+  background-color: #171717;
+  color-scheme: dark;
+}
+
 @theme {
   --color-background: hsl(var(--background));
   --color-foreground: hsl(var(--foreground));
