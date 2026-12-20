@@ -1,0 +1,43 @@
+# 블로그 컨테이너 실행 설정입니다. Dockerfile = 이미지를 만드는 방법, compose.yaml = 빌드·실행 설정.
+#   docker compose up --build -d   이미지를 다시 빌드하고 백그라운드로 실행
+#   docker compose up -d           이미지가 있으면 빌드 없이 실행 (코드나 글을 고쳤다면 --build 필요)
+#   docker compose down            컨테이너 종료·삭제 (이미지는 남음)
+services:
+  blog:
+    build:
+      # 저장소 루트를 빌드 컨텍스트로 쓰고, 루트의 Dockerfile로 이미지를 만듭니다.
+      # .dockerignore 항목을 뺀 파일만 Docker로 넘어갑니다.
+      context: .
+      args:
+        # 빌드할 때 Dockerfile의 ARG로 전달합니다. NEXT_PUBLIC_* 값은 빌드할 때 JS에 들어가므로 여기로 넘깁니다.
+        # 셸 환경변수나 루트 .env에서 읽고, 없으면 빈 문자열입니다.
+        #   예: NEXT_PUBLIC_GA_MEASUREMENT_ID=G-XXXXXXXXXX docker compose up --build -d
+        NEXT_PUBLIC_GA_MEASUREMENT_ID: ${NEXT_PUBLIC_GA_MEASUREMENT_ID:-}
+    ports:
+      # 호스트 IP:호스트 포트:컨테이너 포트. 127.0.0.1이라 내 컴퓨터에서만 접근할 수 있습니다.
+      # BLOG_PORT가 없으면 3000을 씁니다. 컨테이너 포트(뒤쪽)는 Dockerfile의 PORT와 같아야 합니다.
+      #   예: BLOG_PORT=3001 docker compose up -d → localhost:3001
+      - '127.0.0.1:${BLOG_PORT:-3000}:3000'
+    env_file:
+      # 비밀값은 이미지에 넣지 않고 실행할 때 환경변수로 전달합니다.
+      # 이 파일의 값은 위 build.args에 쓰이지 않습니다.
+      - path: ./apps/blog/.env.local
+        required: false # 파일이 없어도 실행합니다. (로그인 등 일부 기능은 동작하지 않음)
+    # PID 1에 작은 init 프로세스를 두어 종료 신호 전달과 좀비 프로세스 정리를 맡깁니다.
+    # 없으면 docker compose down 때 바로 꺼지지 않고 강제 종료될 수 있습니다.
+    init: true
+    healthcheck:
+      # 컨테이너 안에서 메인 페이지를 요청해 종료 코드로 상태를 판단합니다. (0 = 정상, 1 = 실패)
+      # slim 이미지에는 curl이 없어서 node -e(문자열을 JS로 실행)와 내장 fetch를 씁니다.
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3000').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 10s
+      start_period: 30s # 서버가 뜨는 동안의 실패는 세지 않습니다.
+      # 연속 3번 실패하면 unhealthy로 표시만 합니다. 자동 재시작은 하지 않습니다.
+      retries: 3
