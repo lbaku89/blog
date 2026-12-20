@@ -1,0 +1,40 @@
+# Docker 빌드 시 전송할 파일에서 아래 항목을 제외합니다.
+# **/는 모든 깊이의 폴더를 뜻합니다. 예: apps/blog/node_modules도 제외합니다.
+# **/ 없이 쓰면 저장소 루트 기준입니다. 예: .git은 루트의 .git만 제외합니다.
+#
+# [Q] 이 파일은 정확히 무엇을 막나?
+# [A] 빌드 컨텍스트(compose.yaml의 context: . = 저장소 루트)에서 Docker로 "넘기지 않을" 파일 목록이다.
+#     여기서 빠진 파일은 Dockerfile에서 COPY . . 을 해도 이미지에 들어가지 않는다.
+#       저장소 루트 전체 − 이 목록 = Docker가 COPY로 가져올 수 있는 파일
+#     .gitignore가 "Git에 올리지 않을 것"이라면, 이 파일은 "Docker에 넘기지 않을 것"이다.
+#
+# [Q] 왜 중요한가?
+# [A] 보안   : .env*, *.pem, *.key, .aws 같은 비밀값이 이미지에 들어가는 것을 막는다.
+#     정확성 : 내 Mac(macOS용) node_modules, 예전 .next가 섞이지 않게 한다. Docker 안에서 Linux용으로 새로 만든다.
+#     속도   : 넘길 파일이 줄고, 수시로 바뀌는 파일(.DS_Store, 로그) 때문에 COPY . . 캐시가 깨지는 것을 막는다.
+
+# 의존성과 빌드 결과물은 컨테이너 안에서 새로 생성합니다.
+**/node_modules
+**/.next
+**/out
+**/dist
+**/coverage
+# 환경변수 파일과 인증서/키 파일이 이미지에 들어가지 않도록 제외합니다.
+**/.env*
+**/*.pem
+**/*.key
+# 로컬 캐시와 운영체제가 만든 파일입니다.
+**/*.tsbuildinfo
+**/.DS_Store
+# Git 이력, 도구 설정, 로컬 자격증명은 블로그 실행에 필요하지 않습니다.
+.git
+.agents
+.codex
+.aws
+.cursor
+.vscode
+.idea
+# 로컬 패키지 캐시, 배포 도구 설정, 디버그 로그를 제외합니다.
+.pnpm-store
+.vercel
+**/*debug.log*
