@@ -1,0 +1,189 @@
+---
+title: 'AbortController로 필요 없어진 요청 취소하기'
+description: '검색 자동완성의 경쟁 상태를 AbortController로 막는 방법과, abort() 시점·페이지 이동·타임아웃에 따라 요청이 어떻게 처리되는지 정리했다.'
+date: '2026-12-23'
+tags: ['javascript', 'react', 'web']
+published: true
+---
+
+## 배경
+
+`AbortController`를 정리해 두려고 이 글을 썼다. 요청을 취소하는 기본 사용법부터 `abort()`를 호출하는 시점, 페이지 이동, 타임아웃에 따라 요청이 어떻게 처리되는지까지 함께 다룬다.
+
+## 검색 결과가 뒤바뀌는 문제
+
+검색 자동완성에서는 나중에 보낸 요청의 응답이 먼저 도착할 수 있다. 사용자가 `리`를 입력하고 곧바로 `리액트`까지 입력했다고 해보자.
+
+1. `리` 검색 요청을 보낸다.
+2. `리액트` 검색 요청을 보낸다.
+3. `리액트` 응답이 먼저 도착해 화면에 표시된다.
+4. 늦게 도착한 `리` 응답이 화면을 덮어쓴다.
+
+입력창에는 `리액트`가 있는데 목록에는 `리`의 결과가 보인다. 이런 문제를 경쟁 상태(race condition)라고 부른다. 새 요청을 보낼 때 이전 요청을 취소하면 막을 수 있고, 이때 쓰는 것이 `AbortController`다.
+
+## 기본 사용법
+
+`AbortController`는 취소 버튼, `signal`은 그 버튼에 연결된 신호선이라고 생각하면 쉽다. `signal`을 `fetch`에 넘겨두면 `abort()`를 호출하는 순간 브라우저가 요청을 중단한다.
+
+```javascript
+const controller = new AbortController()
+
+fetch('/api/search?q=react', { signal: controller.signal })
+  .then((res) => res.json())
+  .then((data) => console.log(data))
+  .catch((err) => {
+    if (err.name === 'AbortError') return // 직접 취소한 경우
+    console.error(err)
+  })
+
+controller.abort()
+```
+
+요청이 취소되면 `fetch`의 Promise는 `AbortError`로 reject된다. 의도한 취소이므로 실제 에러와 구분해서 처리한다.
+
+## 서버가 이미 응답을 보냈다면?
+
+응답 본문을 다 받기 전이라면 `abort()`는 여전히 동작하고, 코드는 `.catch`로 들어간다. 기준은 서버가 응답을 보냈는지가 아니라 브라우저가 응답을 다 받았는지다.
+
+| `abort()` 시점             | 브라우저 동작                 | 코드 흐름                                 |
+| -------------------------- | ----------------------------- | ----------------------------------------- |
+| 응답 헤더가 오기 전        | 요청을 중단하고 기다리지 않음 | `fetch()`가 reject되어 `.catch`로 이동    |
+| 헤더는 왔고 본문을 받는 중 | 나머지 본문을 받지 않음       | `res.json()`이 reject되어 `.catch`로 이동 |
+| 본문까지 다 받은 후        | 이미 끝난 작업이라 변화 없음  | 다음 `.then`이 정상 실행                  |
+
+두 번째 경우가 생기는 이유는 `fetch()`가 응답 헤더만 도착해도 resolve되기 때문이다. 본문은 `res.json()`에서 마저 읽는다.
+
+`abort()`가 서버에 "취소해 주세요"라는 요청을 따로 보내는 것은 아니다. 서버에는 클라이언트가 연결을 끊은 것으로 보인다.
+
+## 요청이 나가기 전에 취소하면?
+
+요청은 나가지 않지만 `.catch`는 실행된다. 이미 취소된 `signal`을 넘기면 `fetch()`는 네트워크 요청 없이 바로 `AbortError`로 reject된다.
+
+```javascript
+const controller = new AbortController()
+controller.abort() // 먼저 취소
+
+fetch('/api/search', { signal: controller.signal })
+  .then(() => console.log('실행되지 않음'))
+  .catch((err) => console.log(err.name)) // 'AbortError'
+```
+
+`.catch`도 실행되지 않는 것은 `fetch()`를 아예 호출하지 않았을 때다. 디바운스가 대표적인 예다.
+
+```javascript
+useEffect(() => {
+  const controller = new AbortController()
+  const timer = setTimeout(() => {
+    fetch(url, { signal: controller.signal })
+      .then((res) => res.json())
+      .then(setResults)
+      .catch((err) => {
+        if (err.name !== 'AbortError') console.error(err)
+      })
+  }, 300)
+
+  return () => {
+    clearTimeout(timer) // 300ms 전: fetch 호출을 막아 .catch도 실행되지 않음
+    controller.abort() // 호출한 뒤: 요청을 중단해 .catch가 실행됨
+  }
+}, [url])
+```
+
+## 실제 예시: React 검색 자동완성
+
+React에서는 `useEffect`의 cleanup 함수에서 `abort()`를 호출하면 된다.
+
+```jsx
+import { useEffect, useState } from 'react'
+
+function Search() {
+  const [query, setQuery] = useState('')
+  const [results, setResults] = useState([])
+
+  useEffect(() => {
+    if (!query) {
+      setResults([])
+      return
+    }
+
+    const controller = new AbortController()
+
+    async function search() {
+      try {
+        const res = await fetch(`/api/search?q=${encodeURIComponent(query)}`, { signal: controller.signal })
+        if (!res.ok) throw new Error(`HTTP ${res.status}`)
+        setResults(await res.json())
+      } catch (err) {
+        if (err.name === 'AbortError') return
+        console.error(err)
+      }
+    }
+
+    search()
+
+    return () => controller.abort()
+  }, [query])
+
+  return (
+    <>
+      <input value={query} onChange={(e) => setQuery(e.target.value)} />
+      <ul>
+        {results.map((item) => (
+          <li key={item.id}>{item.name}</li>
+        ))}
+      </ul>
+    </>
+  )
+}
+```
+
+`query`가 바뀌면 React는 이전 effect의 cleanup을 먼저 실행한 뒤 새 effect를 실행한다. 그래서 `리` 요청은 `리액트` 요청이 나가기 전에 취소되고, 늦은 응답이 화면을 덮어쓰지 않는다. 컴포넌트가 사라질 때도 같은 cleanup이 실행되어 남은 요청이 정리된다.
+
+이 코드는 글자를 입력할 때마다 요청을 보낸다. 요청 횟수까지 줄이려면 디바운스를 함께 사용한다.
+
+## 응답이 오기 전에 페이지를 이동하면?
+
+페이지가 통째로 바뀌면 같은 사이트 안에서 이동하더라도 브라우저가 진행 중인 요청을 중단하고 응답을 받지 않는다. 반면 SPA 라우팅에서는 요청이 계속 진행되고 응답 처리 코드도 실행된다.
+
+기준은 같은 애플리케이션인지가 아니라 문서(document)가 새로 로드되는지다. React 앱이라도 `<Link>` 대신 `<a href="/about">`로 이동하면 문서가 새로 로드되어 요청이 중단된다.
+
+요청을 중단해도 이미 나간 요청을 되돌릴 수는 없다. 서버는 요청을 끝까지 처리하고 응답을 보낼 수 있지만, 받을 페이지가 없으니 그 응답은 버려진다. 질문만 하고 답을 듣기 전에 전화를 끊은 것과 비슷하다.
+
+조회 요청이라면 문제가 없지만, 저장이나 결제 요청은 다르다. 화면에서 결과를 보지 못했어도 서버에서는 이미 처리됐을 수 있다.
+
+| 이동 방식                                  | 진행 중인 요청                       | `abort()` 필요 여부 |
+| ------------------------------------------ | ------------------------------------ | ------------------- |
+| 일반 링크, 새로고침, 탭 닫기               | 브라우저가 중단하고 응답을 받지 않음 | 필요 없음           |
+| SPA 라우팅(React Router, Next.js `<Link>`) | 계속 진행되고 응답 처리 코드도 실행  | 필요함              |
+
+SPA에서는 화면만 바뀌고 문서는 그대로 남기 때문이다. 이미 다른 페이지로 옮겼는데 이전 페이지의 에러 토스트가 뜨거나 전역 상태가 바뀔 수 있다. 앞의 예시처럼 cleanup에서 `abort()`를 호출하면 컴포넌트가 언마운트될 때 요청도 함께 정리된다.
+
+반대로 로그 전송처럼 페이지를 떠나도 보내야 하는 요청에는 `keepalive` 옵션을 쓴다. 이때 본문은 64KB까지만 보낼 수 있다.
+
+```javascript
+fetch('/api/log', { method: 'POST', body, keepalive: true })
+```
+
+## 타임아웃도 함께 걸기
+
+응답이 너무 늦을 때 자동으로 취소하려면 `AbortSignal.timeout()`을 쓴다. `AbortSignal.any()`로 묶으면 직접 취소와 타임아웃 중 먼저 발생한 쪽이 요청을 중단한다.
+
+```javascript
+const signal = AbortSignal.any([
+  controller.signal,
+  AbortSignal.timeout(5000), // 5초
+])
+
+const res = await fetch(url, { signal })
+```
+
+타임아웃으로 중단되면 에러 이름이 `AbortError`가 아니라 `TimeoutError`다. 덕분에 이때만 "응답이 늦어지고 있어요" 같은 안내를 보여줄 수 있다. `AbortSignal.any()`는 비교적 최근에 추가된 API이므로 지원할 브라우저 버전을 먼저 확인하자.
+
+## 주의할 점
+
+- **컨트롤러는 재사용할 수 없다.** 한 번 `abort()`한 `signal`은 계속 취소 상태이므로 요청마다 새로 만들어야 한다.
+- **서버 작업까지 취소된다는 보장은 없다.** 이미 서버에 도착한 요청은 끝까지 처리될 수 있다. 결제나 저장 요청을 되돌리는 용도로 쓰면 안 된다.
+
+## 마무리
+
+검색이나 필터, 탭 전환처럼 마지막 요청의 결과만 필요한 화면이라면 cleanup에 `controller.abort()`를 넣어보자.
