@@ -1,0 +1,233 @@
+---
+title: 'Next.js cacheComponents: 캐시를 컴포넌트 단위로 고르는 법'
+description: 'Next.js 16의 cacheComponents를 켜면 정적, 캐시, 동적을 페이지가 아니라 컴포넌트 단위로 고를 수 있다. use cache 안에서 쿠키를 못 읽는 이유, 캐시 키와 갱신 방법, 기존 프로젝트에 켤 때 주의할 점을 정리했다.'
+date: '2026-12-24'
+tags: ['nextjs', 'react', 'cache']
+published: true
+---
+
+## 배경
+
+Next.js 16부터 도입된 `cacheComponents`가 궁금해서 짧게 정리했다.
+
+기존에는 라우트 단위로 동적 페이지인지 정적 페이지인지가 나뉘었다. 그런데 이제는 함수(컴포넌트)마다 캐시할지 말지를 선택할 수 있다는 점이 흥미로웠다.
+
+## 이 페이지는 정적일까, 동적일까
+
+상품 목록 페이지가 하나 있다고 해 보자. 제목은 늘 같고, 상품 목록은 한 시간에 한 번쯤 바뀌고, 상단의 "OO님 안녕하세요"는 사람마다 다르다.
+
+이 페이지는 정적일까, 동적일까? 예전 Next.js에서는 이 질문에 페이지 단위로 답해야 했다. 인사말 때문에 `cookies()`를 한 번만 읽어도 페이지 전체가 동적 렌더링이 됐다. 제목도, 모두에게 똑같은 상품 목록도 요청이 올 때마다 서버가 다시 그렸다.
+
+`cacheComponents`는 이 단위를 컴포넌트로 쪼갠다.
+
+## 먼저, 정적과 동적이 뭐였더라
+
+- **정적 렌더링**: 빌드할 때 HTML을 미리 만들어 둔다. 요청이 오면 그대로 주면 되니 빠르다. 대신 누가 요청했는지는 알 수 없다.
+- **동적 렌더링**: 요청이 올 때마다 서버가 HTML을 만든다. 쿠키를 읽어 사람마다 다른 화면을 줄 수 있지만, 그만큼 기다려야 한다.
+
+미리 만들어 둔 도시락과 주문받고 만드는 요리의 차이쯤 된다. `cacheComponents`를 켜면 한 상에 둘을 같이 올릴 수 있다.
+
+## 켜기
+
+```ts
+// next.config.ts
+import type { NextConfig } from 'next'
+
+const nextConfig: NextConfig = {
+  cacheComponents: true,
+  partialPrefetching: true,
+}
+
+export default nextConfig
+```
+
+Next.js 16.0.0에서 정식 옵션이 됐다. `partialPrefetching`은 링크를 미리 불러오는 방식에 관한 옵션인데, 비워 두면 경고가 나와서 함께 적는다. `create-next-app` 권장 설정으로 만든 새 앱에는 둘 다 이미 켜져 있다.
+
+## 한 페이지에 세 종류 섞기
+
+처음의 상품 페이지를 코드로 옮기면 이렇다.
+
+```tsx
+import { Suspense } from 'react'
+import { cookies } from 'next/headers'
+import { cacheLife } from 'next/cache'
+
+export default function Page() {
+  return (
+    <>
+      <h1>상품 목록</h1>
+
+      <Suspense fallback={<p>불러오는 중...</p>}>
+        <Greeting />
+      </Suspense>
+
+      <ProductList />
+    </>
+  )
+}
+
+// 사람마다 다름 → 캐시하지 않는다
+async function Greeting() {
+  const name = (await cookies()).get('name')?.value ?? '손님'
+  return <p>{name}님 안녕하세요</p>
+}
+
+// 모두에게 같음 → 캐시한다
+async function ProductList() {
+  'use cache'
+  cacheLife('hours')
+
+  const products = await getProducts()
+  return (
+    <ul>
+      {products.map((p) => (
+        <li key={p.id}>{p.name}</li>
+      ))}
+    </ul>
+  )
+}
+```
+
+| 부분              | 종류 | 언제 만들어지나                       |
+| ----------------- | ---- | ------------------------------------- |
+| `<h1>`            | 정적 | 빌드할 때                             |
+| `<ProductList />` | 캐시 | 빌드할 때 만들고, 이후 주기적으로 갱신 |
+| `<Greeting />`    | 동적 | 요청이 올 때마다                      |
+
+사용자가 접속하면 이런 순서로 화면이 보인다.
+
+1. 제목, 상품 목록, "불러오는 중..."이 담긴 HTML이 바로 도착한다. 이걸 **정적 셸**이라고 부른다.
+2. 그사이 서버가 쿠키를 읽어 인사말을 만든다.
+3. 완성된 인사말이 "불러오는 중..." 자리를 채운다.
+
+이렇게 일부만 미리 렌더링하는 방식이 **PPR(Partial Prerendering)** 이다.
+
+## Suspense는 왜 필요할까
+
+Next.js 입장에서 `Greeting`은 빌드할 때 완성할 수 없는 컴포넌트다. 그러면 그 자리에 일단 뭘 넣어 둘지 알아야 하는데, 그게 `fallback`이다. `Suspense`를 빼먹으면 개발 화면에서 감싸거나 캐시하라고 알려 준다.
+
+반대로 `Suspense`로 감쌌다고 동적이 되는 건 아니다. 동적인지 아닌지는 안에서 무엇을 읽느냐가 정한다.
+
+## use cache 안에서는 쿠키를 못 읽는다
+
+처음 쓰면 헷갈리기 쉬운 규칙이다. 아래 코드는 에러가 난다.
+
+```tsx
+async function Greeting() {
+  'use cache'
+  const name = (await cookies()).get('name')?.value // ❌
+  return <p>{name}님 안녕하세요</p>
+}
+```
+
+`use cache`는 한 번 만든 결과를 저장했다가 다른 사람에게도 돌려준다. 이 코드가 허용된다면 이런 일이 생긴다.
+
+1. 철수가 접속한다. "철수님 안녕하세요"가 저장된다.
+2. 영희가 접속한다. 저장된 결과인 "철수님 안녕하세요"를 받는다.
+
+이름 정도면 민망하고 말겠지만, 주문 내역이나 주소였다면 사고다. 그래서 Next.js가 아예 막아 둔다.
+
+### 해결법: 밖에서 읽고 값만 넘긴다
+
+언어 설정에 따라 상품 목록이 달라지는 경우를 보자.
+
+```tsx
+// 쿠키를 읽는 쪽: 캐시하지 않는다
+async function LocalizedProducts() {
+  const lang = (await cookies()).get('lang')?.value ?? 'ko'
+  return <Products lang={lang} />
+}
+
+// 값을 받는 쪽: 캐시한다
+async function Products({ lang }: { lang: string }) {
+  'use cache'
+  cacheLife('hours')
+
+  const products = await getProducts(lang)
+  return (
+    <ul>
+      {products.map((p) => (
+        <li key={p.id}>{p.name}</li>
+      ))}
+    </ul>
+  )
+}
+```
+
+`LocalizedProducts`는 쿠키를 읽으니 쓰는 곳에서 `Suspense`로 감싸야 한다.
+
+### 넘긴 값은 캐시 키가 된다
+
+이번엔 왜 결과가 안 섞일까? `use cache`는 인자 값마다 결과를 따로 저장하기 때문이다. React Query를 써 봤다면 익숙한 개념이다.
+
+```tsx
+useQuery({ queryKey: ['products', lang], queryFn: ... })
+```
+
+`queryKey`에 `lang`을 넣으면 언어별로 캐시가 나뉘는 것과 같다. 차이라면 `use cache`는 인자를 알아서 키에 넣어 준다는 점이다.
+
+그래서 어떤 값을 넘기느냐가 중요하다. `lang`은 종류가 몇 개뿐이라 많은 사람이 같은 결과를 나눠 쓴다. `userId`를 넘기면 결과가 사람 수만큼 생기고, 나눠 쓸 일이 거의 없어 캐시하는 의미가 줄어든다.
+
+## 캐시는 언제 새로워지나
+
+### 시간이 지나면: cacheLife
+
+`cacheLife('hours')`처럼 쓰면 캐시를 얼마나 유지할지 정할 수 있다. `'hours'`는 Next.js가 미리 정해 둔 설정 이름으로, 1시간이 지난 뒤 요청이 오면 결과를 새로 만든다는 뜻이다.
+
+쓸 수 있는 이름과 시간을 직접 지정하는 방법은 [cacheLife 공식 문서](https://nextjs.org/docs/app/api-reference/functions/cacheLife)를 참고하자.
+
+### 내가 원할 때: cacheTag
+
+상품을 수정했는데 한 시간을 기다릴 수는 없다. 이럴 땐 캐시에 이름표를 붙여 두고, 데이터가 바뀌면 그 이름으로 비운다.
+
+```tsx
+// 저장할 때 이름표 붙이기
+import { cacheLife, cacheTag } from 'next/cache'
+
+async function ProductList() {
+  'use cache'
+  cacheLife('hours')
+  cacheTag('products')
+  // ...
+}
+```
+
+```tsx
+// 수정할 때 이름표로 비우기
+'use server'
+import { updateTag } from 'next/cache'
+
+export async function editProduct(id: string, name: string) {
+  await saveProduct(id, name)
+  updateTag('products')
+}
+```
+
+비우는 함수는 두 가지다.
+
+- `updateTag('products')`: 즉시 비운다. 수정한 사람이 바로 결과를 봐야 할 때 쓴다. Server Action에서만 쓸 수 있다.
+- `revalidateTag('products', 'max')`: 일단 예전 결과를 보여 주고 뒤에서 새로 만든다. 조금 늦게 반영돼도 괜찮을 때 쓴다.
+
+## 기존 프로젝트에 cacheComponents를 켜기 전에
+
+이미 만들어 둔 프로젝트에 `cacheComponents: true`를 추가하면 주의할 점이 여러 가지 있다. 예전 캐시 설정이 남아 있으면 에러가 나기도 하고, 페이지를 이동할 때 state가 유지되는 등 기존 동작이 달라지기도 한다.
+
+이 글에서 모두 다루기에는 내용이 많으니, 적용하기 전에 공식 문서의 [Migrating to Cache Components](https://nextjs.org/docs/app/guides/migrating-to-cache-components) 가이드를 꼭 확인해 보자.
+
+## 정리
+
+컴포넌트를 만들 때 이렇게 물어보면 된다.
+
+1. **데이터를 가져오거나 쿠키를 읽나?** 아니라면 그냥 둔다. 대부분 알아서 정적으로 처리된다.
+2. **모두에게 같은 결과이고, 조금 늦게 갱신돼도 되나?** `'use cache'`와 `cacheLife`를 붙인다.
+3. **사람마다 다르거나 항상 최신이어야 하나?** `Suspense`로 감싼다.
+
+"이 페이지는 정적인가, 동적인가"를 고민하던 자리에 "이 컴포넌트는 누구에게나 같은가"라는 질문이 들어온 셈이다.
+
+## 참고 문서
+
+- [cacheComponents](https://nextjs.org/docs/app/api-reference/config/next-config-js/cacheComponents)
+- [Caching](https://nextjs.org/docs/app/getting-started/caching)
+- [use cache](https://nextjs.org/docs/app/api-reference/directives/use-cache)
+- [cacheLife](https://nextjs.org/docs/app/api-reference/functions/cacheLife)
+- [Revalidating](https://nextjs.org/docs/app/getting-started/revalidating)

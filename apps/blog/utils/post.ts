@@ -115,6 +115,8 @@ export async function getPostBySlug(slug: string): Promise<Post | null> {
 export async function getTocFromMdx(source: string) {
   let tocHtml = ''
   const customizeTOC = (toc: any) => {
+    // rehype-toc가 만든 <nav class="toc">에 이름을 붙여, 스크린 리더의 랜드마크 목록에서 "목차"로 구분되게 한다.
+    toc.properties = { ...toc.properties, ariaLabel: '목차' }
     tocHtml = toHtml(toc)
     return false
   }

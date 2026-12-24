@@ -6,7 +6,6 @@ import { useEffect, useRef, useState } from 'react'
 import {
   Button,
   buttonVariants,
-  TypographyH3,
   cn,
   Drawer,
   DrawerContent,
@@ -60,11 +59,13 @@ export const StickyHeader = ({ initialIsLoggedIn }: StickyHeaderProps) => {
     >
       <header className="flex justify-between items-center bg-transparent mx-auto max-w-[1100px] px-4 py-3">
         <Link href="/" className="flex justify-start items-center gap-2">
-          <Image src="/avatar.webp" alt="권현우의 프로필 사진" width={40} height={40} className="rounded-full" />
-          <TypographyH3 className="inline-block font-bold text-sm sm:text-base md:text-lg">Hyunwoo</TypographyH3>
+          {/* 옆의 텍스트가 링크 이름 역할을 하므로 이미지는 장식으로 처리한다. */}
+          <Image src="/avatar.webp" alt="" width={40} height={40} className="rounded-full" />
+          {/* 사이트 이름은 페이지 제목이 아니므로 heading 대신 span을 쓴다. */}
+          <span className="inline-block font-bold tracking-tight text-sm sm:text-base md:text-lg">Hyunwoo</span>
         </Link>
         <div className="flex gap-2 items-center">
-          <nav className="hidden gap-2 justify-between md:flex">
+          <nav aria-label="주요 메뉴" className="hidden gap-2 justify-between md:flex">
             <ul className="flex list-none gap-2">
               <li>
                 <Button asChild variant="secondary">
@@ -92,7 +93,7 @@ export const StickyHeader = ({ initialIsLoggedIn }: StickyHeaderProps) => {
                   <DrawerTitle>메뉴</DrawerTitle>
                   <DrawerDescription>네비게이션 메뉴를 선택하세요.</DrawerDescription>
                 </DrawerHeader>
-                <div className="flex flex-col gap-2 p-4">
+                <nav aria-label="모바일 메뉴" className="flex flex-col gap-2 p-4">
                   <DrawerClose asChild>
                     <Button asChild variant="secondary" className="w-full justify-start">
                       <Link href="/">Post</Link>
@@ -103,7 +104,7 @@ export const StickyHeader = ({ initialIsLoggedIn }: StickyHeaderProps) => {
                       <Link href="/about">About</Link>
                     </Button>
                   </DrawerClose> */}
-                </div>
+                </nav>
               </DrawerContent>
             </Drawer>
           </div>

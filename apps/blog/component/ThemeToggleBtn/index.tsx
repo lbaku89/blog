@@ -21,14 +21,19 @@ export const ThemeToggleBtn = () => {
   // 마운트되기 전까지는 기본 아이콘만 렌더링
   if (!mounted) {
     return (
-      <Button onClick={handleClickBtn} variant="secondary" size="icon">
+      <Button onClick={handleClickBtn} variant="secondary" size="icon" aria-label="테마 전환">
         <SunIcon />
       </Button>
     )
   }
 
   return (
-    <Button onClick={handleClickBtn} variant="secondary" size="icon">
+    <Button
+      onClick={handleClickBtn}
+      variant="secondary"
+      size="icon"
+      aria-label={theme === 'dark' ? '라이트 모드로 전환' : '다크 모드로 전환'}
+    >
       {theme === 'dark' ? <MoonIcon /> : <SunIcon />}
     </Button>
   )

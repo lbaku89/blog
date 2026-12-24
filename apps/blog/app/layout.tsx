@@ -75,9 +75,18 @@ export default function RootLayout({
         />
       </head>
       <body className="flex flex-col min-h-screen">
+        {/* 키보드 사용자가 헤더를 건너뛰고 본문으로 바로 이동할 수 있게 한다. 포커스를 받을 때만 보인다. */}
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-100 focus:rounded-md focus:bg-white focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-gray-900 focus:shadow-md dark:focus:bg-neutral-800 dark:focus:text-gray-100"
+        >
+          본문으로 건너뛰기
+        </a>
         <div className={`${geistSans.variable} ${geistMono.variable} antialiased w-full max-w-full mx-auto flex-1`}>
           <Header />
-          <div className="py-[30px] flex-1">{children}</div>
+          <main id="main-content" tabIndex={-1} className="py-[30px] flex-1 focus:outline-none">
+            {children}
+          </main>
         </div>
         <Footer />
         <ScrollToTop />

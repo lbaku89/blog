@@ -86,12 +86,15 @@ export function SideToc({ tocHtml }: Props) {
       const listItem = link.closest('li') as HTMLLIElement | null
       if (listItem) {
         if (hrefId === activeId) {
-          link.classList.add('text-blue-500', 'font-semibold')
-          link.classList.remove('text-neutral-400')
+          link.classList.add('text-blue-600', 'dark:text-blue-400', 'font-semibold')
+          link.classList.remove('text-neutral-500', 'dark:text-neutral-400')
+          link.setAttribute('aria-current', 'location')
           activeListItem = listItem
         } else {
-          link.classList.remove('text-blue-500', 'font-semibold')
-          link.classList.add('text-neutral-400')
+          link.classList.remove('text-blue-600', 'dark:text-blue-400', 'font-semibold')
+          // 밝은 배경에서 neutral-400은 글자 대비가 부족해 neutral-500을 쓴다.
+          link.classList.add('text-neutral-500', 'dark:text-neutral-400')
+          link.removeAttribute('aria-current')
         }
       }
     })
@@ -117,12 +120,13 @@ export function SideToc({ tocHtml }: Props) {
         <div className="relative">
           <div
             ref={indicatorRef}
+            aria-hidden="true"
             className="absolute left-0 w-0.5 bg-blue-400 dark:bg-blue-500 opacity-0 transition-all duration-300 ease-in-out"
             style={{ transform: 'translateY(0px)', height: '0px' }}
           />
           <div
             ref={tocRef}
-            className="text-neutral-400 p-2 text-xs leading-snug space-y-1 relative"
+            className="text-neutral-500 dark:text-neutral-400 p-2 text-xs leading-snug space-y-1 relative"
             dangerouslySetInnerHTML={{ __html: tocHtml }}
           />
         </div>

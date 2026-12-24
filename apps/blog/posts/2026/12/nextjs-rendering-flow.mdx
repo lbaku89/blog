@@ -1,0 +1,128 @@
+---
+title: "Next.js 화면은 어떻게 그려질까? RSC Payload 따라가기"
+description: "Next.js 화면은 서버에서 한 번, 브라우저에서 한 번, 두 단계로 완성된다. 그 사이를 잇는 RSC Payload가 첫 로딩과 Link 이동에서 각각 어떻게 쓰이는지 App Router 기준으로 따라가 봤다."
+date: "2026-12-24"
+tags: ["nextjs", "react", "rendering"]
+published: true
+---
+
+## 배경
+
+예전에 Next.js 공식 문서에 나와 있는 렌더링 방식을 하나하나 해석해 가며 이해한 적이 있습니다([정리한 글](/posts/2026/01/nextjs-server-client-components)). 그 과정에서 RSC Payload를 처음 접하고 이해하게 되었는데, 이번에는 이를 바탕으로 Next.js 화면이 그려지는 과정을 RSC Payload와 함께 정리해 보려고 합니다.
+
+Next.js 화면은 서버에서 한 번, 브라우저에서 한 번, 두 단계로 완성됩니다. 그 사이를 잇는 데이터가 RSC Payload입니다. 이 글은 App Router 기준으로 RSC Payload가 언제 만들어지고 어디에 쓰이는지 따라가 봅니다.
+
+## 첫 로딩: 보이는 시점과 클릭되는 시점이 다르다
+
+주소를 입력하거나 새로고침하면 서버가 먼저 일합니다.
+
+1. 서버 컴포넌트를 실행합니다. DB나 API 조회도 이때 일어납니다.
+2. 실행 결과를 RSC Payload라는 데이터로 만듭니다.
+3. RSC Payload와 클라이언트 컴포넌트로 HTML을 만듭니다.
+
+브라우저는 받은 것을 이어서 완성합니다.
+
+1. HTML을 바로 보여줍니다. 화면은 보이지만 버튼을 눌러도 아직 반응하지 않습니다.
+2. RSC Payload로 컴포넌트 트리를 맞춥니다.
+3. JS로 이벤트 핸들러를 연결합니다. 이 과정이 하이드레이션이고, 이때부터 클릭이 됩니다.
+
+여기서 `'use client'`를 붙인 컴포넌트도 서버에서 한 번 그려진다는 점이 헷갈리기 쉽습니다. 그래서 렌더링 중에 `window`를 바로 쓰면 에러가 납니다. `useEffect`나 이벤트 핸들러 안에서 써야 합니다.
+
+## RSC Payload는 HTML로 바뀌고 사라지지 않는다
+
+RSC Payload는 서버 컴포넌트를 실행한 결과를 담은 데이터입니다. 안에는 세 가지가 들어 있습니다.
+
+* 서버 컴포넌트의 렌더링 결과
+* 클라이언트 컴포넌트가 들어갈 자리와 해당 JS 파일의 참조
+* 서버 컴포넌트가 클라이언트 컴포넌트에 넘긴 props
+
+클라이언트 컴포넌트 자리는 비어 있으므로, HTML을 만들 때 서버가 그 컴포넌트를 실행해 채웁니다. 이때 RSC Payload도 브라우저로 함께 전달됩니다. 서버가 보내는 HTML 문서를 열어 보면, 화면을 그리는 태그와 별도로 `<script>` 태그에 RSC Payload가 들어 있습니다.
+
+{/* prettier-ignore */}
+
+```html
+<body>
+  <!-- 화면에 보이는 부분 -->
+  <h1>글 제목</h1>
+  <button>좋아요 10</button>
+
+  <!-- RSC Payload -->
+  <script>self.__next_f.push([...])</script>
+</body>
+```
+
+![](https://pub-a578dcd164ef4e9fb8b9c1c67f7468ed.r2.dev/posts/2026/12/nextjs-rendering-flow/image-2dd69cc7-240e-4f5a-bacd-6bd4e370fafe.webp)
+
+HTML만으로는 어디까지가 어떤 컴포넌트인지, props가 무엇인지 React가 알 수 없습니다. 그래서 하이드레이션할 때 RSC Payload가 필요합니다.
+
+직접 확인할 수도 있습니다. 첫 로딩한 페이지에서 "페이지 소스 보기"를 열고 `self.__next_f.push`를 검색하면 HTML에 담긴 RSC Payload가 보입니다.
+
+## Link로 이동할 때는 RSC Payload가 새 화면의 재료다
+
+`<Link>`로 이동하면 서버는 HTML 대신 RSC Payload를 보냅니다. 서버 컴포넌트의 코드는 브라우저에 없으므로, 브라우저가 새 화면을 그리려면 서버가 실행한 결과를 받아야 합니다.
+
+그렇다면 HTML을 받아도 되지 않을까요? HTML에도 화면 내용은 있지만, 이동할 때 쓰기에는 부족합니다.
+
+|             | HTML        | RSC Payload                    |
+| ----------- | ----------- | ------------------------------ |
+| 담긴 것        | 태그와 글자      | 컴포넌트 트리, 클라이언트 컴포넌트의 위치와 props |
+| 화면에 반영하는 방법 | DOM을 통째로 교체 | React가 이전 트리와 비교해 바뀐 부분만 수정    |
+| 기존 state    | 교체된 부분은 사라짐 | 같은 자리의 컴포넌트는 유지                |
+
+첫 로딩에 HTML이 필요한 이유는 JS가 실행되기 전에도 화면을 보여주기 위해서입니다. 이동할 때는 React가 이미 브라우저에서 돌고 있으므로 RSC Payload만으로 충분합니다.
+
+### 이동해도 layout의 상태는 유지된다
+
+이전 트리와 새 트리에서 layout이 같은 자리에 그대로 있기 때문입니다. `/dashboard/sales`에서 `/dashboard/users`로 이동하면 페이지만 바뀝니다.
+
+```text
+이동 전                      이동 후
+RootLayout                  RootLayout          유지
+└ DashboardLayout           └ DashboardLayout   유지
+   ├ Sidebar (열림)            ├ Sidebar (열림)   state 유지
+   └ SalesPage                 └ UsersPage       교체
+```
+
+layout이 언마운트되지 않으므로 사이드바의 열림 상태나 검색창에 입력한 값도 남습니다. 반대로 `<a>` 태그로 이동하거나 새로고침하면 페이지 전체를 새로 불러오므로 상태가 사라집니다.
+
+주의할 점도 있습니다. 공통 layout은 이동할 때 서버에서 다시 실행되지 않습니다. 로그인 확인을 layout에만 두면 이동할 때 건너뛸 수 있으니, page나 데이터를 가져오는 곳에서도 확인해야 합니다.
+
+## 정적일 수도, 동적일 수도 있다
+
+RSC Payload를 미리 만들어두는지, 요청마다 만드는지는 페이지에 따라 다릅니다.
+
+`cookies()`, `headers()`, `searchParams`를 쓰면 동적 페이지가 됩니다. `next build` 결과에서 `○`는 정적, `ƒ`는 동적 페이지입니다.
+
+RSC Payload를 꼭 클릭한 뒤에 받는 것도 아닙니다. 프로덕션에서는 `<Link>`가 화면에 들어오면 미리 받아둡니다. `next build && next start`로 실행한 뒤 Network 탭에서 `_rsc`를 검색하면, 클릭하기 전에 나가는 요청을 볼 수 있습니다. `next dev`에서는 자동 prefetch가 동작하지 않습니다.
+
+아래 표는 `cacheComponents`를 켜지 않은 기본 설정 기준입니다.
+
+|          | 정적 페이지        | 동적 페이지                                 |
+| -------- | ------------- | -------------------------------------- |
+| 만드는 시점   | 빌드할 때         | 요청이 올 때마다                              |
+| prefetch | 페이지 전체        | `loading.tsx`가 있으면 로딩 화면까지만, 없으면 하지 않음 |
+| 클릭했을 때   | 받아둔 것으로 바로 표시 | 서버에 요청해서 받음                            |
+
+동적 페이지의 내용은 요청이 와야 만들 수 있습니다. 링크가 보일 때마다 미리 만들면 누르지도 않을 페이지 때문에 서버가 DB를 조회하게 됩니다. 그래서 실제 내용은 클릭한 뒤에 요청하고, 그동안 보이는 화면은 `loading.tsx`가 있는지에 따라 달라집니다.
+
+* **있을 때**: 공통 layout과 로딩 화면을 미리 받아둡니다. 클릭하면 로딩 화면이 바로 나타나고, 응답이 도착하면 실제 내용으로 바뀝니다.
+* **없을 때**: 미리 받아둔 것이 없어서, 응답이 올 때까지 이전 화면에 머뭅니다. 사용자는 링크가 눌리지 않았다고 느낄 수 있습니다.
+
+실제 내용이 도착하는 시간은 비슷하지만, 클릭하자마자 화면이 반응하는지가 다릅니다. 그래서 동적 페이지에는 `loading.tsx`를 두는 편이 좋습니다.
+
+```tsx
+// app/dashboard/loading.tsx
+export default function Loading() {
+  return <DashboardSkeleton />
+}
+```
+
+## 마무리
+
+같은 RSC Payload라도 쓰임이 다릅니다. 첫 로딩에서는 이미 보이는 HTML에 React를 연결하는 데 쓰이고, 이동할 때는 새 화면을 그리는 재료가 됩니다.
+
+## 참고 자료
+
+* [Next.js: Server and Client Components](https://nextjs.org/docs/app/getting-started/server-and-client-components)
+* [Next.js: Linking and Navigating](https://nextjs.org/docs/app/getting-started/linking-and-navigating)
+* [Next.js: Prefetching](https://nextjs.org/docs/app/guides/prefetching)

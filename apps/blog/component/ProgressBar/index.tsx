@@ -8,7 +8,13 @@ type Props = {
 
 export const ProgressBar = (props: Props) => {
   return (
-    <div className={styles.container}>
+    <div
+      className={styles.container}
+      role="progressbar"
+      aria-valuenow={props.percentage}
+      aria-valuemin={0}
+      aria-valuemax={100}
+    >
       <div
         className={styles.bar}
         style={
@@ -32,7 +38,13 @@ export const ProgressBar2 = (props: Props) => {
     `
 
   return (
-    <div className={styles.container}>
+    <div
+      className={styles.container}
+      role="progressbar"
+      aria-valuenow={props.percentage}
+      aria-valuemin={0}
+      aria-valuemax={100}
+    >
       <style>{dynamicStyle}</style>
       <div
         className={styles.bar}
@@ -59,7 +71,13 @@ export const ProgressBar3 = (props: Props) => {
   }, [props.percentage])
 
   return (
-    <div className={styles.container}>
+    <div
+      className={styles.container}
+      role="progressbar"
+      aria-valuenow={props.percentage}
+      aria-valuemin={0}
+      aria-valuemax={100}
+    >
       <div
         className={styles.barTransition}
         style={{
