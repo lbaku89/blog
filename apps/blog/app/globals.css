@@ -118,9 +118,11 @@ nav.toc li a {
 @layer utilities {
   /* shadcn CSS 변수는 layout.tsx에서 import됨 */
 
-  html {
-    /* scroll 부드럽게 처리*/
-    scroll-behavior: smooth;
+  /* scroll 부드럽게 처리. 움직임 줄이기 설정을 켠 사용자에게는 적용하지 않는다. */
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
   }
 
   h1,

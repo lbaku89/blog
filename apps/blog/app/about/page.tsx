@@ -8,7 +8,7 @@ const AboutPage = () => {
       <hr className="my-[8px]" />
       <div className="grid grid-cols-3 gap-4">
         <div className="col-span-3 md:col-span-1 relative h-[300px] flex flex-col items-center pt-[20px]">
-          <Image src="/avatar.webp" alt="profile" width={200} height={200} className="rounded-full" />
+          <Image src="/avatar.webp" alt="권현우 프로필 사진" width={200} height={200} className="rounded-full" />
           <p className="font-semibold py-2">Hyunwoo</p>
           <p>Frontend Developer</p>
           <span>Seoul, Korea</span>

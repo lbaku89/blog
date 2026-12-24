@@ -17,7 +17,9 @@ export const PostCard = ({ post }: { post: Post }) => {
         </Link>
         <ul className="flex flex-wrap gap-2 mt-3 list-none">
           <li>
-            <TypographyP>{getYYYYMMDD(post.frontMatter.date)}</TypographyP>
+            <TypographyP>
+              <time dateTime={post.frontMatter.date.toISOString()}>{getYYYYMMDD(post.frontMatter.date)}</time>
+            </TypographyP>
           </li>
           {/* admin 전용 포스팅이면 "admin-only" 태그 추가 */}
           {post.frontMatter.adminOnly && (
@@ -36,7 +38,8 @@ export const PostCard = ({ post }: { post: Post }) => {
             </li>
           ))}
         </ul>
-        <Link href={`/posts/${post.slug}`} className="block">
+        {/* 제목 링크와 같은 곳으로 가므로, 키보드와 스크린 리더에서는 한 번만 거치도록 숨긴다. */}
+        <Link href={`/posts/${post.slug}`} className="block" tabIndex={-1} aria-hidden="true">
           <TypographyP className="mt-3">{post.frontMatter.description}</TypographyP>
         </Link>
       </article>

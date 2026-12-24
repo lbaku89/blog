@@ -43,7 +43,12 @@ export const Pagination = ({ currentPage, totalPages, tag }: PaginationProps) =>
   const renderControl = ({ label, page, Icon, disabled, rel }: (typeof controls)[number]) => (
     <li key={label}>
       {disabled ? (
-        <span aria-label={label} aria-disabled="true" className={cn(style, 'pointer-events-none opacity-40')}>
+        <span
+          role="link"
+          aria-label={label}
+          aria-disabled="true"
+          className={cn(style, 'pointer-events-none opacity-40')}
+        >
           <Icon className="size-[15px]" aria-hidden="true" />
         </span>
       ) : (

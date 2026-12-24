@@ -76,7 +76,6 @@ export const AdminAuthButton = ({ initialIsLoggedIn }: { initialIsLoggedIn: bool
       })
   }
 
-
   const handleChangeInput = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target
     setLoginInputs((prev) => ({ ...prev, [name]: value }))
@@ -92,12 +91,12 @@ export const AdminAuthButton = ({ initialIsLoggedIn }: { initialIsLoggedIn: bool
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         {!isLoggedIn ? (
           <DialogTrigger asChild>
-            <Button size="icon" variant="secondary">
+            <Button size="icon" variant="secondary" aria-label="관리자 로그인">
               <LogIn />
             </Button>
           </DialogTrigger>
         ) : (
-          <Button size="icon" variant="secondary" onClick={handleLogout}>
+          <Button size="icon" variant="secondary" onClick={handleLogout} aria-label="로그아웃">
             <LogOut />
           </Button>
         )}
@@ -110,7 +109,16 @@ export const AdminAuthButton = ({ initialIsLoggedIn }: { initialIsLoggedIn: bool
             <div className="grid gap-4">
               <div className="grid gap-3">
                 <Label htmlFor="id">아이디</Label>
-                <Input id="id" name="id" value={loginInputs.id} onChange={handleChangeInput} required />
+                <Input
+                  id="id"
+                  name="id"
+                  value={loginInputs.id}
+                  onChange={handleChangeInput}
+                  autoComplete="username"
+                  aria-invalid={errorMessage ? true : undefined}
+                  aria-describedby={errorMessage ? 'login-error' : undefined}
+                  required
+                />
               </div>
               <div className="grid gap-3">
                 <Label htmlFor="password">비밀번호</Label>
@@ -120,10 +128,18 @@ export const AdminAuthButton = ({ initialIsLoggedIn }: { initialIsLoggedIn: bool
                   value={loginInputs.password}
                   onChange={handleChangeInput}
                   type="password"
+                  autoComplete="current-password"
+                  aria-invalid={errorMessage ? true : undefined}
+                  aria-describedby={errorMessage ? 'login-error' : undefined}
                   required
                 />
               </div>
-              {errorMessage && <div className="text-sm text-red-600 dark:text-red-400">{errorMessage}</div>}
+              {/* 로그인 실패 메시지를 스크린 리더가 바로 읽도록 한다. */}
+              {errorMessage && (
+                <p id="login-error" role="alert" className="text-sm text-red-600 dark:text-red-400">
+                  {errorMessage}
+                </p>
+              )}
             </div>
             <DialogFooter className="mt-4">
               <Button type="submit" className="w-full">
