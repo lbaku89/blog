@@ -1,3 +1,4 @@
+import type { Metadata } from 'next'
 import { getAllPosts, getPostBySlug, getTocFromMdx } from '@/utils/post'
 import { MDXRemote } from 'next-mdx-remote/rsc'
 import { mdxComponents } from '@/mdx-components'
@@ -15,9 +16,40 @@ import rehypeAutolinkHeadings from 'rehype-autolink-headings'
 import rehypeSlug from 'rehype-slug'
 import { isAdminAuthenticated } from '@/lib/auth'
 import { notFound } from 'next/navigation'
+import { BASE_OPEN_GRAPH } from '@/constant'
 
 // Next.js 15에서 process.cwd() 사용 시 DYNAMIC_SERVER_USAGE 에러 방지
 export const dynamic = 'force-dynamic'
+
+/** @description 포스트의 frontmatter로 글마다 고유한 메타데이터를 생성 */
+export async function generateMetadata({ params }: { params: Promise<{ slug: string[] }> }): Promise<Metadata> {
+  const { slug } = await params
+  const post = await getPostBySlug(slug.join('/'))
+
+  // admin 전용 포스팅의 제목과 설명이 노출되지 않도록, 없는 글과 똑같이 처리한다.
+  if (!post || post.frontMatter.adminOnly) {
+    return { robots: { index: false } }
+  }
+
+  const { title, description, date, tags } = post.frontMatter
+  const url = `/posts/${post.slug}`
+
+  return {
+    title,
+    description,
+    keywords: tags,
+    alternates: { canonical: url },
+    openGraph: {
+      ...BASE_OPEN_GRAPH,
+      type: 'article',
+      title,
+      description,
+      url,
+      publishedTime: date.toISOString(), // 세계 협정시 (UTC) 기준으로
+      tags,
+    },
+  }
+}
 
 export default async function Page({ params }: { params: Promise<{ slug: string[] }> }) {
   const { slug } = await params

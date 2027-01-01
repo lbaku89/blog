@@ -9,6 +9,7 @@ import { ScrollToTop } from '@/component/ScrollToTop'
 import { LoginToastHandler } from '@/component/LoginToastHandler'
 import { Toaster } from '@common-ui'
 import { GoogleAnalytics } from '@/component/GoogleAnalytics'
+import { BASE_OPEN_GRAPH } from '@/constant'
 
 const geistSans = localFont({
   src: './fonts/GeistVF.woff',
@@ -29,19 +30,10 @@ export const metadata: Metadata = {
   creator: 'Hyunwoo',
   metadataBase: new URL('https://kwonhyunwoo.dev'),
   openGraph: {
+    ...BASE_OPEN_GRAPH,
     title: 'Hyunwoo Dev Blog',
     description: '프론트엔드 개발자의 기술 블로그',
     url: 'https://kwonhyunwoo.dev',
-    siteName: 'Hyunwoo Dev Blog',
-    images: [
-      {
-        url: '/opengraph-image.jpg',
-        width: 1200,
-        height: 630,
-        alt: 'Hyunwoo Blog OpenGraph Image',
-      },
-    ],
-    locale: 'ko_KR',
     type: 'website',
   },
 }
